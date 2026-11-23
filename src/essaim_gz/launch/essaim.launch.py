@@ -1,6 +1,7 @@
 import math
 import os
 import tempfile
+import yaml
 
 import xacro
 from ament_index_python.packages import get_package_share_directory
@@ -28,11 +29,18 @@ def lancer(context):
             launch_arguments={'gz_args': f'{options} {monde}'}.items()),
         # une seule horloge pour tout le monde
         Node(package='ros_gz_bridge', executable='parameter_bridge', name='pont_horloge',
-             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
+             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
+                        '/world/decombres/material_color@ros_gz_interfaces/msg/MaterialColor]gz.msgs.MaterialColor']),
+             
     ]
 
     rayon = max(0.6, 0.12 * n)
     robots = [f'robot{i + 1}' for i in range(n)]
+    mode = LaunchConfiguration('mode').perform(context)
+    portee_camera = float(LaunchConfiguration('portee_camera').perform(context))
+    fichier_victimes = monde.replace('decombres_', 'victimes_').replace('.sdf', '.yaml')
+    with open(fichier_victimes) as f:
+        nb_victimes = len(yaml.safe_load(f)['victimes'])
     for i in range(n):
         ns = f'robot{i + 1}'
         angle = round(2 * math.pi * i / n, 2)
@@ -56,6 +64,7 @@ def lancer(context):
                      f'/{ns}/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist',
                      f'/{ns}/odom@nav_msgs/msg/Odometry[gz.msgs.Odometry',
                      f'/{ns}/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',
+                     f'/{ns}/camera@sensor_msgs/msg/Image[gz.msgs.Image',
                      f'/{ns}/joint_states@sensor_msgs/msg/JointState[gz.msgs.Model',
                      f'/{ns}/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
                  ],
@@ -71,6 +80,21 @@ def lancer(context):
                  parameters=[{'robots': robots, 'x0': x, 'y0': y, 'yaw0': angle,
                               'use_sim_time': True}]),
         ]
+        if mode == 'camera':
+            actions.append(Node(package='essaim_gz', executable='detecteur', namespace=ns,
+                                parameters=[{'use_sim_time': True}]))
+    
+    actions += [
+        Node(package='essaim_gz', executable='arbitre',
+             parameters=[{'fichier': fichier_victimes, 'mode': mode, 'robots': robots,
+                          'use_sim_time': True}]),
+        Node(package='essaim_sar', executable='base',
+             parameters=[{'nb_victimes': nb_victimes, 'nb_robots': n, 'nb_cases': 100,
+                          'strategie': f'levy_{mode}_{portee_camera}',
+                          'fichier': os.path.expanduser('~/resultats_gz.csv'),
+                          'use_sim_time': True}]),
+    ]
+
     if rviz:
         chemin = os.path.join(tempfile.gettempdir(), f'essaim_{n}.rviz')
         with open(chemin, 'w') as f:
@@ -86,6 +110,8 @@ def generate_launch_description():
         DeclareLaunchArgument('monde', default_value='decombres_1.sdf'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('mode', default_value='camera'),
+        DeclareLaunchArgument('portee_camera', default_value='1.0'),
         OpaqueFunction(function=lancer),
     ])
 

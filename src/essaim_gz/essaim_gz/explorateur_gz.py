@@ -61,7 +61,7 @@ class ExplorateurGz(Node):
         y = y0 + s * p.position.x + c * p.position.y
         theta = yaw0 + lacet(p.orientation)
         self.pose = (x, y, theta)
-        self.pub_pose.publish(Pose(x=x, y=y, theta=theta))   # pour les voisins
+        self.pub_pose.publish(Pose(x=x, y=y, theta=theta, angular_velocity=msg.twist.twist.angular.z))
 
         index = self.cerveau.case(x, y)
         if index != self.ma_case:

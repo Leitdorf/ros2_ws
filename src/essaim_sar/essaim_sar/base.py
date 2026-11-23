@@ -18,6 +18,7 @@ class Base(Node):
         self.declare_parameter('duree_max', 300.0)
         self.declare_parameter('fichier', os.path.expanduser('~/resultats_sar.csv'))
         self.declare_parameter('strategie', 'levy')
+        self.declare_parameter('nb_cases', 121)
         
         self.cases = set()
         self.trouvees = set()
@@ -31,7 +32,7 @@ class Base(Node):
         return (self.get_clock().now() - self.debut).nanoseconds / 1e9
 
     def couverture(self):
-        return 100.0 * len(self.cases) / 121
+        return 100.0 * len(self.cases) / self.get_parameter('nb_cases').value
 
     def cb_case(self, msg):
         # la base voit tout : pas de filtre de portée ici
