@@ -1,17 +1,22 @@
 graine: 1
 victimes:
 - id: 0
-  x: -0.36
-  y: -4.06
+  x: 3.26
+  y: -3.97
+  visible: false
 - id: 1
-  x: 3.1
-  y: 2.57
+  x: 3.2
+  y: 3.44
+  visible: true
 - id: 2
-  x: 2.94
-  y: 1.49
+  x: -2.57
+  y: -1.48
+  visible: true
 - id: 3
-  x: -4.16
-  y: -4.17
+  x: -2.47
+  y: 1.5
+  visible: true
 - id: 4
-  x: -2.15
-  y: -3.36
+  x: 3.29
+  y: 1.61
+  visible: true
