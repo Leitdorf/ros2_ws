@@ -1,0 +1,117 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="explorateur">
+
+  <!-- nom du robot : chaque robot aura ses propres topics -->
+  <xacro:arg name="ns" default="robot1"/>
+  <xacro:property name="ns" value="$(arg ns)"/>
+
+  <!-- dimensions (m) -->
+  <xacro:property name="long" value="0.30"/>
+  <xacro:property name="larg" value="0.20"/>
+  <xacro:property name="haut" value="0.08"/>
+  <xacro:property name="r_roue" value="0.05"/>
+  <xacro:property name="e_roue" value="0.03"/>
+  <xacro:property name="y_roue" value="0.12"/>
+  <xacro:property name="r_roulette" value="0.025"/>
+
+  <!-- macros d'inertie -->
+  <xacro:macro name="inertie_boite" params="m x y z">
+    <inertial><mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" iyy="${m*(x*x+z*z)/12}" izz="${m*(x*x+y*y)/12}" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="inertie_cylindre" params="m r h">
+    <inertial><origin rpy="${pi/2} 0 0"/><mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" iyy="${m*(3*r*r+h*h)/12}" izz="${m*r*r/2}" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="inertie_sphere" params="m r">
+    <inertial><mass value="${m}"/>
+      <inertia ixx="${2*m*r*r/5}" iyy="${2*m*r*r/5}" izz="${2*m*r*r/5}" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- châssis : le repère base_link est à hauteur des essieux -->
+  <link name="base_link">
+    <visual><origin xyz="0 0 0.02"/><geometry><box size="${long} ${larg} ${haut}"/></geometry>
+            <material name="bleu"><color rgba="0.1 0.4 0.9 1"/></material></visual>
+    <collision><origin xyz="0 0 0.02"/><geometry><box size="${long} ${larg} ${haut}"/></geometry></collision>
+    <xacro:inertie_boite m="1.0" x="${long}" y="${larg}" z="${haut}"/>
+  </link>
+
+  <!-- une roue (macro utilisée deux fois) -->
+  <xacro:macro name="roue" params="cote y">
+    <link name="roue_${cote}">
+      <visual><origin rpy="${pi/2} 0 0"/><geometry><cylinder radius="${r_roue}" length="${e_roue}"/></geometry>
+        <material name="noir"><color rgba="0.1 0.1 0.1 1"/></material></visual>
+      <collision><origin rpy="${pi/2} 0 0"/><geometry><cylinder radius="${r_roue}" length="${e_roue}"/></geometry></collision>
+      <xacro:inertie_cylindre m="0.1" r="${r_roue}" h="${e_roue}"/>
+    </link>
+    <joint name="roue_${cote}_joint" type="continuous">
+      <parent link="base_link"/><child link="roue_${cote}"/>
+      <origin xyz="0.05 ${y} 0"/><axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:roue cote="gauche" y="${y_roue}"/>
+  <xacro:roue cote="droite" y="${-y_roue}"/>
+
+  <!-- roulette à l'arrière, sans frottement -->
+  <link name="roulette">
+    <visual><geometry><sphere radius="${r_roulette}"/></geometry><material name="noir"/></visual>
+    <collision><geometry><sphere radius="${r_roulette}"/></geometry></collision>
+    <xacro:inertie_sphere m="0.05" r="${r_roulette}"/>
+  </link>
+  <joint name="roulette_joint" type="fixed">
+    <parent link="base_link"/><child link="roulette"/>
+    <origin xyz="-0.10 0 ${r_roulette - r_roue}"/>
+  </joint>
+  <gazebo reference="roulette"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+
+  <!-- lidar sur le dessus -->
+  <link name="lidar_link">
+    <visual><geometry><cylinder radius="0.03" length="0.04"/></geometry>
+      <material name="gris"><color rgba="0.3 0.3 0.3 1"/></material></visual>
+    <collision><geometry><cylinder radius="0.03" length="0.04"/></geometry></collision>
+    <xacro:inertie_boite m="0.05" x="0.06" y="0.06" z="0.04"/>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_link"/>
+    <origin xyz="0 0 0.08"/>
+  </joint>
+
+  <!-- ===== partie Gazebo (utilisée dans la partie B) ===== -->
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>roue_gauche_joint</left_joint>
+      <right_joint>roue_droite_joint</right_joint>
+      <wheel_separation>${2*y_roue}</wheel_separation>
+      <wheel_radius>${r_roue}</wheel_radius>
+      <topic>/${ns}/cmd_vel</topic>
+      <odom_topic>/${ns}/odom</odom_topic>
+      <tf_topic>/${ns}/tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+      <odom_publish_frequency>20</odom_publish_frequency>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>/${ns}/joint_states</topic>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>/${ns}/scan</topic>
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <lidar>
+        <scan><horizontal>
+          <samples>360</samples><resolution>1</resolution>
+          <min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle>
+        </horizontal></scan>
+        <range><min>0.12</min><max>8.0</max><resolution>0.01</resolution></range>
+      </lidar>
+    </sensor>
+  </gazebo>
+</robot>
