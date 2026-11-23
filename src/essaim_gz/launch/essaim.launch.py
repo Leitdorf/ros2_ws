@@ -32,10 +32,11 @@ def lancer(context):
     ]
 
     rayon = max(0.6, 0.12 * n)
+    robots = [f'robot{i + 1}' for i in range(n)]
     for i in range(n):
         ns = f'robot{i + 1}'
-        angle = 2 * math.pi * i / n
-        x, y = rayon * math.cos(angle), rayon * math.sin(angle)
+        angle = round(2 * math.pi * i / n, 2)
+        x, y = round(rayon * math.cos(angle), 2), round(rayon * math.sin(angle), 2)
         description = xacro.process_file(xacro_fichier, mappings={'ns': ns}).toxml()
 
         actions += [
@@ -65,6 +66,10 @@ def lancer(context):
                  name=f'repere_{ns}',
                  arguments=['--x', f'{x:.2f}', '--y', f'{y:.2f}', '--yaw', f'{angle:.2f}',
                             '--frame-id', 'world', '--child-frame-id', f'{ns}/odom']),
+            # 5. le cerveau du robot
+            Node(package='essaim_gz', executable='explorateur_gz', namespace=ns,
+                 parameters=[{'robots': robots, 'x0': x, 'y0': y, 'yaw0': angle,
+                              'use_sim_time': True}]),
         ]
     if rviz:
         chemin = os.path.join(tempfile.gettempdir(), f'essaim_{n}.rviz')

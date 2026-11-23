@@ -23,5 +23,7 @@ setup(
     description='Essaim SAR dans Gazebo',
     license='MIT',
     tests_require=['pytest'],
-    entry_points={'console_scripts': []},
+        entry_points={'console_scripts': [
+        'explorateur_gz = essaim_gz.explorateur_gz:main',
+    ]},
 )
