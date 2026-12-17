@@ -27,5 +27,6 @@ setup(
         'explorateur_gz = essaim_gz.explorateur_gz:main',
         'detecteur = essaim_gz.detecteur:main',
         'arbitre = essaim_gz.arbitre:main',
+        'radio = essaim_gz.radio:main',
     ]},
 )

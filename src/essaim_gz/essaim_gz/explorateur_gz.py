@@ -28,6 +28,8 @@ class ExplorateurGz(Node):
         self.declare_parameter('y0', 0.0)
         self.declare_parameter('yaw0', 0.0)
         self.declare_parameter('vitesse', 0.4)
+        self.declare_parameter('radio', True)
+        self.declare_parameter('relais', False)     # utilisé en partie D
 
         self.moi = self.get_namespace().strip('/')
         self.cerveau = Cerveau(xmin=-5.0, ymin=-5.0, cote=10.0, nb_cases=10,
@@ -43,12 +45,16 @@ class ExplorateurGz(Node):
         self.create_subscription(Odometry, 'odom', self.cb_odom, 10)
         self.create_subscription(LaserScan, 'scan', self.cb_scan, 10)
         self.create_subscription(CaseVisitee, '/cases_visitees', self.cb_case, 50)
+
+        sujet = 'radio/cases' if self.get_parameter('radio').value else '/cases_visitees'
+        self.create_subscription(CaseVisitee, sujet, self.cb_case, 50)
         for nom in self.get_parameter('robots').value:
             if nom != self.moi:
                 self.create_subscription(
                     Pose, f'/{nom}/pose',
                     lambda msg, nom=nom: self.cb_voisin(nom, msg), 10)
         self.create_timer(0.1, self.boucle)
+        self.create_timer(20.0, self.bilan)
 
     # ---------- capteurs ----------
     def cb_odom(self, msg):
@@ -66,21 +72,31 @@ class ExplorateurGz(Node):
         index = self.cerveau.case(x, y)
         if index != self.ma_case:
             self.ma_case = index
+            self.cerveau.noter_visite(index)                  # je note ma case moi-même
             self.pub_case.publish(CaseVisitee(robot=self.moi, x=x, y=y, index=index))
-            if not self.get_parameter('partage').value:
-                self.cerveau.noter_visite(index)              # mémoire perso seulement
 
     def cb_scan(self, msg):
         self.scan = msg
 
     def cb_case(self, msg):
-        if not self.get_parameter('partage').value:
-            return
-        if msg.robot != self.moi and self.pose is not None:
-            portee = self.get_parameter('portee').value
+        if not self.get_parameter('partage').value or msg.robot == self.moi:
+            return                                        # ma propre case : déjà notée
+        if not self.get_parameter('radio').value and self.pose is not None:
+            portee = self.get_parameter('portee').value   # ancien mode, sans nœud radio
             if portee > 0 and math.hypot(self.pose[0] - msg.x, self.pose[1] - msg.y) > portee:
-                return                                        # trop loin : message perdu
+                return
+        nouvelle = self.cerveau.visites[msg.index] == 0
         self.cerveau.noter_visite(msg.index)
+        if nouvelle and self.get_parameter('relais').value and self.pose is not None:
+            # je fais suivre une seule fois, sous mon nom : l'info voyage de robot en robot
+            self.pub_case.publish(CaseVisitee(robot=self.moi, x=self.pose[0],
+                                              y=self.pose[1], index=msg.index))
+
+
+
+    def bilan(self):
+        connues = sum(1 for v in self.cerveau.visites if v > 0)
+        self.get_logger().info(f'je connais {connues} cases sur 100')
 
     def cb_voisin(self, nom, msg):
         self.voisins[nom] = (msg.x, msg.y, self.get_clock().now())

@@ -37,7 +37,11 @@ def lancer(context):
     rayon = max(0.6, 0.12 * n)
     robots = [f'robot{i + 1}' for i in range(n)]
     mode = LaunchConfiguration('mode').perform(context)
-    portee_camera = float(LaunchConfiguration('portee_camera').perform(context))
+    portee_camera = float(LaunchConfiguration('portee_camera').perform(context))    
+    radio = LaunchConfiguration('radio').perform(context) == 'true'
+    relais = LaunchConfiguration('relais').perform(context) == 'true'
+    portee_radio = float(LaunchConfiguration('portee_radio').perform(context))
+    perte = float(LaunchConfiguration('perte').perform(context))
     fichier_victimes = monde.replace('decombres_', 'victimes_').replace('.sdf', '.yaml')
     with open(fichier_victimes) as f:
         nb_victimes = len(yaml.safe_load(f)['victimes'])
@@ -78,22 +82,29 @@ def lancer(context):
             # 5. le cerveau du robot
             Node(package='essaim_gz', executable='explorateur_gz', namespace=ns,
                  parameters=[{'robots': robots, 'x0': x, 'y0': y, 'yaw0': angle,
+                              'radio': radio, 'relais': relais,
                               'use_sim_time': True}]),
         ]
         if mode == 'camera':
             actions.append(Node(package='essaim_gz', executable='detecteur', namespace=ns,
                                 parameters=[{'use_sim_time': True}]))
     
-    actions += [
+        actions += [
         Node(package='essaim_gz', executable='arbitre',
              parameters=[{'fichier': fichier_victimes, 'mode': mode, 'robots': robots,
                           'use_sim_time': True}]),
         Node(package='essaim_sar', executable='base',
              parameters=[{'nb_victimes': nb_victimes, 'nb_robots': n, 'nb_cases': 100,
-                          'strategie': f'levy_{mode}_{portee_camera}',
+                          'strategie': f"levy_{'relais' if relais else 'direct'}_p{perte}",
+                          'portee': portee_radio,
                           'fichier': os.path.expanduser('~/resultats_gz.csv'),
                           'use_sim_time': True}]),
-    ]
+        ]
+        if radio:
+            actions.append(Node(package='essaim_gz', executable='radio',
+                                parameters=[{'robots': robots, 'portee': portee_radio,
+                                            'perte': perte, 'use_sim_time': True}]))
+    
 
     if rviz:
         chemin = os.path.join(tempfile.gettempdir(), f'essaim_{n}.rviz')
@@ -112,6 +123,10 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('mode', default_value='camera'),
         DeclareLaunchArgument('portee_camera', default_value='1.0'),
+        DeclareLaunchArgument('radio', default_value='true'),
+        DeclareLaunchArgument('portee_radio', default_value='3.0'),
+        DeclareLaunchArgument('perte', default_value='0.1'),
+        DeclareLaunchArgument('relais', default_value='false'),
         OpaqueFunction(function=lancer),
     ])
 
